@@ -1,0 +1,6 @@
+{
+  "name": "BrightBridge Voice",
+  "description": "A two-way voice tutor for students new to English medium, with automated 3-day absence parent calls, fairness checks, and direct Headmaster escalation.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

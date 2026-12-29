@@ -1,0 +1,269 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net — deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Primitives ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'sontyanaraviteja08@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.role is string && data.role in ['staff', 'headmaster']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+        'ownerId', 'name', 'grade', 'section', 'homeLanguage',
+        'parentName', 'parentPhone', 'consecutiveAbsentDays',
+        'attendanceStatus', 'recentTopic', 'notes', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'name', 'grade', 'section', 'homeLanguage',
+        'parentName', 'parentPhone', 'consecutiveAbsentDays',
+        'attendanceStatus', 'recentTopic', 'notes', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.ownerId)
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+      && data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 24
+      && data.section is string && data.section.size() <= 16
+      && data.homeLanguage is string && data.homeLanguage.size() >= 1 && data.homeLanguage.size() <= 40
+      && data.parentName is string && data.parentName.size() >= 1 && data.parentName.size() <= 100
+      && data.parentPhone is string && data.parentPhone.size() >= 1 && data.parentPhone.size() <= 32
+      && data.consecutiveAbsentDays is int && data.consecutiveAbsentDays >= 0 && data.consecutiveAbsentDays <= 365
+      && data.attendanceStatus is string && data.attendanceStatus in ['present', 'monitoring', 'call_required', 'excused', 'followup_needed']
+      && data.recentTopic is string && data.recentTopic.size() <= 140
+      && data.notes is string && data.notes.size() <= 600
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidCallLog(data) {
+      return data.keys().hasAll([
+        'ownerId', 'studentId', 'studentName', 'parentName', 'absentDays',
+        'fairnessStatus', 'reasonCategory', 'reasonSummary', 'transcriptSummary',
+        'headmasterConnected', 'headmasterNote', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'studentId', 'studentName', 'parentName', 'absentDays',
+        'fairnessStatus', 'reasonCategory', 'reasonSummary', 'transcriptSummary',
+        'headmasterConnected', 'headmasterNote', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.ownerId)
+      && isValidId(data.studentId)
+      && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100
+      && data.parentName is string && data.parentName.size() >= 1 && data.parentName.size() <= 100
+      && data.absentDays is int && data.absentDays >= 0 && data.absentDays <= 365
+      && data.fairnessStatus is string && data.fairnessStatus in ['pending', 'fair', 'unfair', 'resolved']
+      && data.reasonCategory is string && data.reasonCategory.size() <= 60
+      && data.reasonSummary is string && data.reasonSummary.size() <= 500
+      && data.transcriptSummary is string && data.transcriptSummary.size() <= 2000
+      && data.headmasterConnected is bool
+      && data.headmasterNote is string && data.headmasterNote.size() <= 800
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidStudySession(data) {
+      return data.keys().hasAll([
+        'ownerId', 'studentId', 'studentName', 'subject', 'lessonTitle',
+        'homeLanguage', 'turnsCount', 'vocabularyPracticed', 'summary',
+        'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'studentId', 'studentName', 'subject', 'lessonTitle',
+        'homeLanguage', 'turnsCount', 'vocabularyPracticed', 'summary',
+        'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.ownerId)
+      && isValidId(data.studentId)
+      && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100
+      && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60
+      && data.lessonTitle is string && data.lessonTitle.size() >= 1 && data.lessonTitle.size() <= 140
+      && data.homeLanguage is string && data.homeLanguage.size() >= 1 && data.homeLanguage.size() <= 40
+      && data.turnsCount is int && data.turnsCount >= 0 && data.turnsCount <= 500
+      && data.vocabularyPracticed is list
+      && data.vocabularyPracticed.size() <= 20
+      && (data.vocabularyPracticed.size() == 0 || (data.vocabularyPracticed[0] is string && data.vocabularyPracticed[0].size() <= 60))
+      && data.summary is string && data.summary.size() <= 1000
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // ---------- Admins Lookup (read-only to self, locked writes) ----------
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isOwner(adminId);
+      allow list, create, update, delete: if false;
+    }
+
+    // ---------- Users Collection (PII isolated to owner or admin) ----------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'staff' || isAdmin());
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+            && incoming().role == existing().role)
+        );
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Students Collection ----------
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(studentId)
+        && isValidStudent(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(studentId)
+        && isValidStudent(incoming())
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'grade', 'section', 'homeLanguage', 'parentName', 'parentPhone',
+            'consecutiveAbsentDays', 'attendanceStatus', 'recentTopic', 'notes', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'consecutiveAbsentDays', 'attendanceStatus', 'notes', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerified()
+        && isValidId(studentId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // ---------- Call Logs Collection (Parent Calls & Headmaster Notes) ----------
+    match /callLogs/{callLogId} {
+      allow get: if isValidId(callLogId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(callLogId)
+        && isValidCallLog(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/students/$(incoming().studentId))
+        && get(/databases/$(database)/documents/students/$(incoming().studentId)).data.ownerId == request.auth.uid;
+      allow update: if isVerified()
+        && isValidId(callLogId)
+        && isValidCallLog(incoming())
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().studentId == existing().studentId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().fairnessStatus != 'resolved' && (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'headmasterNote', 'headmasterConnected', 'fairnessStatus', 'updatedAt'
+              ]) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'fairnessStatus', 'reasonCategory', 'reasonSummary', 'transcriptSummary',
+                'headmasterConnected', 'headmasterNote', 'updatedAt'
+              ])
+            )
+          )
+        );
+      allow delete: if isVerified()
+        && isValidId(callLogId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // ---------- Study Sessions Collection ----------
+    match /studySessions/{sessionId} {
+      allow get: if isValidId(sessionId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(sessionId)
+        && isValidStudySession(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/students/$(incoming().studentId))
+        && get(/databases/$(database)/documents/students/$(incoming().studentId)).data.ownerId == request.auth.uid;
+      allow update: if isVerified()
+        && isValidId(sessionId)
+        && isValidStudySession(incoming())
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().studentId == existing().studentId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'turnsCount', 'vocabularyPracticed', 'summary', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerified()
+        && isValidId(sessionId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+  }
+}
